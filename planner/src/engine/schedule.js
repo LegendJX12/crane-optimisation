@@ -48,8 +48,12 @@ function timeline(c, ops, move) {
 /** Would the taller crane's load touch the lower crane's jib while both are working? */
 function clash(tall, tOp, tStart, low, lOp, lStart) {
   const from = Math.max(tStart, lStart), to = Math.min(tStart + tOp.k.end, lStart + lOp.k.end);
-  for (let t = from; t <= to; t += 8) {
+  let step = 1;
+  for (let t = from; t <= to; t += step) {
     const p = pose(tOp, t - tStart), q = pose(lOp, t - lStart);
+    // a jib tip covers 2 to 3 m every second, so look closely while anything swings
+    const still = (o) => o.phase === 'hook' || o.phase === 'set' || o.phase === 'up' || o.phase === 'down';
+    step = still(p) && still(q) ? 5 : 1;
     const load = [tall.C[0] + Math.cos(p.a) * p.r, tall.C[1] + Math.sin(p.a) * p.r];
     const u = [Math.cos(q.a), Math.sin(q.a)];
     const tip = low.model.type === 'luffing' ? Math.max(q.r, low.minRadius) + 3 : low.reach;

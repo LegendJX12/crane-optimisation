@@ -106,7 +106,7 @@ function audit(cp, r) {
       const s = Math.max(a.s, b.s), e = Math.min(a.s + a.k.end, b.s + b.k.end);
       if (e - s < 5) continue;
       if (a.n > 400) continue;
-      for (let t = s; t < e; t += 25) {
+      for (let t = s; t < e; t += 3) {
         const p = pose(a, t - a.s), q = pose(b, t - b.s);
         const load = [hi.C[0] + Math.cos(p.a) * p.r, hi.C[1] + Math.sin(p.a) * p.r];
         const d = toSegment(load, lo.C, [lo.C[0] + Math.cos(q.a) * lo.reach, lo.C[1] + Math.sin(q.a) * lo.reach]).d;
