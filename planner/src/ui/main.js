@@ -221,14 +221,15 @@ class App {
       garage: () => this.garage.open(id), 'to-optimise': () => { this.go('optimise'); if (!this.notes.some((n) => n.level === 'stop' && n.step !== 'cranes')) this.search(); },
       'new-weather': () => this.edit((q) => { q.ops.weatherSeed = (q.ops.weatherSeed % 999) + 1; }),
       optimise: () => this.search(), 'stop-opt': () => { this.opt.stop = true; }, 'undo-opt': () => this.undo(),
-      csv: () => { download(`${this.slug()}-lifts.csv`, panels.csv(this.result), 'text/csv'); this.say('Saved the lift list to your downloads.'); },
+      csv: () => this.give(`${this.slug()}-lifts.csv`, panels.csv(this.result), 'text/csv', 'Saved the lift list to your downloads.'),
       copy: async () => { const t = panels.summary(p, this.result); try { await navigator.clipboard.writeText(t); this.say('Copied. Paste it anywhere.'); } catch { const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); const ok = document.execCommand('copy'); a.remove(); this.say(ok ? 'Copied. Paste it anywhere.' : 'Your browser blocked copying. Use the CSV button instead.'); } },
     })[k]?.();
   }
 
   // ---- saving and opening ----
   slug() { return this.project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'site'; }
-  save() { download(`${this.slug()}.json`, JSON.stringify(this.project, null, 1), 'application/json'); this.say('Saved to your downloads. Open it again from Sites.'); }
+  save() { this.give(`${this.slug()}.json`, JSON.stringify(this.project, null, 1), 'application/json', 'Saved to your downloads. Open it again from Sites.'); }
+  async give(name, text, type, done) { const r = await download(name, text, type); if (r === 'saved') this.say(done); else if (r === 'blocked') this.say('This page is not allowed to save files here. Open the planner from GitHub or your computer to save.'); }
   store() { if (this.demo) return; try { localStorage.setItem(KEY, this.snapshot()); } catch { /* private window: saving to a file still works */ } }
   stored() { try { const t = localStorage.getItem(KEY); return t ? parseProject(t) : null; } catch { return null; } }
   openFile() {

@@ -47,8 +47,18 @@ export function put(host, html) {
 export const getPath = (o, path) => path.split('.').reduce((q, k) => q?.[k], o);
 export function setPath(o, path, v) { const k = path.split('.'), last = k.pop(); const q = k.reduce((a, b) => a[b], o); if (q) q[last] = v; }
 
-/** Send a file to the browser's downloads. */
-export function download(name, text, type) {
+// On claude.ai a page saves files through this helper; opened as a normal file it is not there and a link is used.
+let saver = null;
+const hosted = typeof window !== 'undefined' && typeof window.claude?.use === 'function';
+if (hosted) window.claude.use('downloads').then((d) => { saver = d; }, () => {});
+
+/** Send a file to the browser's downloads. Returns 'saved', 'declined' or 'blocked'. */
+export async function download(name, text, type) {
+  if (hosted) {
+    if (!saver) return 'blocked';
+    try { await saver.save({ filename: name, data: text }); return 'saved'; } catch (e) { return e?.code === 'declined' ? 'declined' : 'blocked'; }
+  }
   const url = URL.createObjectURL(new Blob([text], { type })), a = document.createElement('a');
   a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return 'saved';
 }
