@@ -1,0 +1,18 @@
+{
+  "name": "crane-site-planner",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Draw a site, choose tower cranes and watch the PPVC building go up.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "build": "node build.mjs",
+    "dev": "node build.mjs --watch"
+  },
+  "devDependencies": {
+    "@fontsource/barlow": "^5.2.8",
+    "@fontsource/barlow-condensed": "^5.2.8",
+    "esbuild": "^0.28.2",
+    "three": "^0.180.0"
+  }
+}
