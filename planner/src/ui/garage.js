@@ -8,7 +8,7 @@ import { buildCrane } from '../scene/cranes.js';
 import { drop } from '../scene/kit.js';
 import { people } from '../scene/props.js';
 import { moduleMesh, putModule } from '../scene/site.js';
-import { $, esc, icon, num, put } from './dom.js';
+import { $, esc, icon, num, put, settle } from './dom.js';
 
 const MAXI = { load: Math.max(...CRANES.map((c) => c.maxLoad)), reach: 80, hoist: 60, slew: Math.max(...CRANES.map((c) => c.slewRpm)), tip: 20, free: Math.max(...CRANES.map((c) => c.freeStanding || 0)) };
 
@@ -17,7 +17,7 @@ export class Garage {
     this.app = app; this.box = $('#garage');
     this.box.addEventListener('close', () => this.shut());
     this.box.addEventListener('click', (e) => this.click(e));
-    this.box.addEventListener('change', (e) => this.type(e));
+    this.box.addEventListener('change', (e) => { const t = e.target, k = t.dataset.c; if (k) this.type(k, t.value, +t.min, +t.max); });
   }
   open(id) {
     const c = this.app.project.cranes.find((q) => q.id === id); if (!c) return;
@@ -96,15 +96,15 @@ export class Garage {
     return `<h3>Your crane’s numbers</h3><label class="f"><span>Name</span><input class="t" style="width:170px" data-c="model" data-k="c-model" maxlength="28" value="${esc(c.model)}"></label><label class="f"><span>Type</span><select data-c="type" data-k="c-type" style="width:170px">${Object.entries(TYPE_LABEL).map(([k, t]) => `<option value="${k}" ${c.type === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     ${n('maxLoad', 'Strongest lift', c.maxLoad, 't', 1, 300, 0.5)}${n('full', 'Full load out to', j.full, 'm', 3, 100, 0.5)}${n('len', 'Jib length', j.len, 'm', 15, 100)}${n('tip', 'Lift at the jib tip', j.tip, 't', 0.5, 200, 0.5)}${n('hoist', 'Hoisting, fully loaded', c.hoist[0][1], 'm/min', 2, 200)}${n('trolley', 'Trolley speed', c.trolley[0][1], 'm/min', 2, 200)}${n('slewRpm', 'Swing', c.slewRpm, 'turns/min', 0.1, 2, 0.05)}`;
   }
-  type(e) {
-    const k = e.target.dataset.c; if (!k) return; const c = this.custom, j = c.jibs[0];
-    if (k === 'model') c.model = e.target.value.trim() || 'Custom crane'; else if (k === 'type') { c.type = e.target.value; c.luffSeconds = 125; }
+  type(k, value, lo, hi) {
+    const c = this.custom, j = c.jibs[0];
+    if (k === 'model') c.model = value.trim() || 'Custom crane'; else if (k === 'type') { c.type = value; c.luffSeconds = 125; }
     else {
-      let v = Number(e.target.value); if (!Number.isFinite(v)) return this.draw(); v = Math.min(+e.target.max, Math.max(+e.target.min, v));
+      let v = parseFloat(value); if (!Number.isFinite(v)) return settle(() => this.draw()); v = Math.min(hi, Math.max(lo, v));
       if (k === 'full' || k === 'len' || k === 'tip') j[k] = v; else if (k === 'hoist') c.hoist = [[c.maxLoad, v]]; else if (k === 'trolley') c.trolley = [[c.maxLoad, v]]; else c[k] = v;
       j.full = Math.min(j.full, j.len); j.tip = Math.min(j.tip, c.maxLoad); this.jib = j.len;
     }
-    this.draw();
+    settle(() => { if (this.box.open) this.draw(); });
   }
   click(e) {
     const b = e.target.closest('[data-g]'); if (!b) return; const g = b.dataset.g;

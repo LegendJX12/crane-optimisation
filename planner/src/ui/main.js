@@ -9,7 +9,7 @@ import { simulate } from '../engine/schedule.js';
 import { optimise } from '../engine/optimise.js';
 import { Stage } from '../scene/stage.js';
 import { SiteView } from '../scene/site.js';
-import { $, download, esc, getPath, icon, num, put, setPath } from './dom.js';
+import { $, download, esc, getPath, icon, num, put, setPath, settle, typing } from './dom.js';
 import { Editor } from './editor.js';
 import { Player, dayText } from './player.js';
 import { Garage } from './garage.js';
@@ -27,7 +27,7 @@ class App {
     this.player = new Player(this, this.stage);
     this.editor = new Editor(this, this.stage, $('#over'));
     this.garage = new Garage(this);
-    this.player.finished = () => this.say('Finished. The full numbers are in the panel.');
+    this.finished = () => this.say('Finished. The full numbers are in the panel.');
     this.events(); this.top(); this.views();
   }
 
@@ -63,7 +63,7 @@ class App {
     if (this.step === 'build') this.startBuild();
     this.refresh();
   }
-  startBuild() { if (!this.result) return; this.player.load(this.result); this.redraw(); if (this.autoplay) { this.autoplay = false; this.player.toggle(true); } }
+  startBuild() { if (!this.result || (this.player.replay && this.player.result === this.result)) return; this.player.load(this.result); this.redraw(); if (this.autoplay) { this.autoplay = false; this.player.toggle(true); } }
 
   redraw() {
     const s = this.step, tool = this.tool, mode = s === 'build' && this.result ? 'none' : s === 'building' && tool?.k !== 'units' && !tool ? 'solid' : s === 'conditions' ? 'solid' : 'ghost';
@@ -79,7 +79,7 @@ class App {
     if (step === 'building') this.sel = this.project.blocks[0] ? { id: this.project.blocks[0].id } : null;
     panel.classList.toggle('min', step === 'build' && innerWidth <= 820); if ($('.scroll', panel)) $('.scroll', panel).scrollTop = 0;
     if (quiet) { this.top(); return; }
-    this.hint(); this.redraw(); this.refresh(); this.fitView(); if (step === 'cranes' || step === 'build') this.lookIfNeeded(); if (step === 'build') this.work();
+    this.hint(); this.redraw(); this.refresh(true); this.fitView(); if (step === 'cranes' || step === 'build') this.lookIfNeeded(); if (step === 'build') { this.autoplay = true; this.work(); }
   }
   select(sel, { quiet } = {}) { this.sel = sel?.id ? sel : null; if (this.step === 'building' && !this.sel) this.sel = this.project.blocks[0] ? { id: this.project.blocks[0].id } : null; if (!quiet) { this.redraw(); this.refresh(); } }
   block() { return this.project.blocks.find((b) => b.id === this.sel?.id) || this.project.blocks[0]; }
@@ -132,8 +132,10 @@ class App {
     <div class="files"><button type="button" data-do="undo" aria-label="Undo" title="Undo" ${this.past.length ? '' : 'disabled'}>${icon('undo')}</button><button type="button" class="opt" data-do="redo" aria-label="Redo" title="Redo" ${this.future.length ? '' : 'disabled'}>${icon('redo')}</button><button type="button" class="opt" data-do="save" title="Save this site as a file">${icon('save')}<span class="txt">Save</span></button><button type="button" data-do="start" title="Start or open a site">${icon('open')}<span class="txt">Sites</span></button></div>`);
   }
   views() { $('#views').innerHTML = [['game', '3D view'], ['top', 'From above'], ['low', 'Street view']].map(([k, t]) => `<button type="button" class="b small" data-view="${k}">${t}</button>`).join('') + '<button type="button" class="b small slim" data-do="undo">Undo</button>'; }
-  refresh() {
-    this.top(); const [, , draw] = STEPS.find((s) => s[0] === this.step), r = this.result, stops = this.notes.filter((n) => n.level === 'stop');
+  refresh(force) {
+    // wait while someone is typing or holding a button, then draw once they are done
+    if (!force && typing(panel, $('#top'))) { if (!this.late) { this.late = true; settle(() => { if (this.late) this.refresh(); }); } return; }
+    this.late = false; this.top(); const [, , draw] = STEPS.find((s) => s[0] === this.step), r = this.result, stops = this.notes.filter((n) => n.level === 'stop');
     const next = { site: 'building', building: 'cranes', cranes: 'conditions', conditions: 'optimise', optimise: 'build' }[this.step];
     const order = STEPS.map((q) => q[0]), here = stops.filter((n) => order.indexOf(n.step) <= order.indexOf(this.step)), todo = { building: 'draw the building', cranes: 'add cranes and a pickup bay' }[next];
     const foot = !next ? '' : `<div class="foot"><p>${this.opt.busy ? '<b>Searching…</b>' : !r && stops.length && !here.length && todo ? `<b>${this.step === 'site' ? 'Site' : 'Building'} ready</b>Next, ${todo}.` : r ? `<b>${num(r.workDays)} working days</b>done on ${dayText(r.cp.ops, r.end)}` : stops.length ? `<b>${stops.length === 1 ? 'One thing' : `${stops.length} things`} to fix</b>${esc(stops[0].text)}` : this.simError ? `<b>No schedule</b>${esc(this.simError)}` : '<b>Working it out…</b>'}</p><button type="button" class="b main" data-step="${next}" ${this.opt.busy ? 'disabled' : ''}>${next === 'build' ? 'Build it' : 'Next'}</button></div>`;
@@ -163,21 +165,23 @@ class App {
       const b = e.target.closest('button[data-do]'); if (b) this.act(b.dataset.do, b.dataset);
     });
     document.addEventListener('change', (e) => {
-      const t = e.target, k = t.dataset.bind;
+      const t = e.target, k = t.dataset.bind, v = t.value, edit = (fn) => settle(() => this.edit(fn)), redo = () => settle(() => this.refresh(true));
+      if (/^(INPUT|TEXTAREA)$/.test(t.tagName) && (k || t.dataset.do === 'name')) t.defaultValue = v;       // taken: no longer counts as half-typed
       if (t.dataset.do === 'cam') { this.player.camera(t.value); return; }
       if (t.dataset.do === 'routes') { this.showRoutes = t.checked; return this.redraw(); }
       if (t.dataset.do === 'tags') { this.player.tags = t.checked; return; }
       if (t.dataset.do === 'nights') { this.player.nights = t.checked; return; }
-      if (t.dataset.do === 'name') return this.edit((p) => { p.name = t.value.trim() || 'My site'; });
+      if (t.dataset.do === 'name') return edit((p) => { p.name = v.trim() || 'My site'; });
       if (t.dataset.live) return this.sliding ? (this.sliding = false, this.end()) : null;
       if (!k) return;
-      if (t.type === 'checkbox') return this.edit((p) => setPath(p, k, t.checked));
-      if (t.type !== 'number') { if (t.type === 'date' && !/^20\d\d-\d\d-\d\d$/.test(t.value)) return this.refresh(); return this.edit((p) => setPath(p, k, t.value.trim() || getPath(p, k))); }
-      let val = parseFloat(t.value); if (!Number.isFinite(val)) return this.refresh();
+      if (t.type === 'checkbox') { const on = t.checked; return edit((p) => setPath(p, k, on)); }
+      if (t.type !== 'number') { if (t.type === 'date' && !/^20\d\d-\d\d-\d\d$/.test(v)) return redo(); return edit((p) => setPath(p, k, v.trim() || getPath(p, k))); }
+      let val = parseFloat(v); if (!Number.isFinite(val)) return redo();
       const lo = +t.min, hi = +t.max; if (val < lo || val > hi) this.say(`That must be between ${lo} and ${hi}.`);
       val = Math.min(hi, Math.max(lo, val)) / (+t.dataset.scale || 1);
-      this.edit((p) => { setPath(p, k, /floors|crews|trucks|daysPerWeek/.test(k) ? Math.round(val) : val); if (p.ops.workEnd < p.ops.workStart + 2) p.ops.workEnd = Math.min(24, p.ops.workStart + 2); });
+      edit((p) => { setPath(p, k, /floors|crews|trucks|daysPerWeek/.test(k) ? Math.round(val) : val); if (p.ops.workEnd < p.ops.workStart + 2) p.ops.workEnd = Math.min(24, p.ops.workStart + 2); });
     });
+    document.addEventListener('focusout', () => settle(() => { if (this.late) this.refresh(); }));
     document.addEventListener('input', (e) => {
       const k = e.target.dataset.live; if (!k) return; const v = +e.target.value;
       if (!this.sliding) { this.sliding = true; this.begin(); }

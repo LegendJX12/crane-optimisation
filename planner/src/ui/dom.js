@@ -20,15 +20,28 @@ export const slider = (key, label, value, { min, max, step = 1, unit = '', hint 
 export const tick = (key, label, on, hint = '') => `<label class="c"><input type="checkbox" data-bind="${esc(key)}" ${on ? 'checked' : ''}><span>${label}${hint ? `<br><small style="color:var(--dim)">${hint}</small>` : ''}</span></label>`;
 export const seg = (key, list, value, label) => `<div class="seg" role="group" aria-label="${esc(label)}">${list.map(([v, t]) => `<button type="button" data-set="${esc(key)}" data-v="${esc(v)}" aria-pressed="${String(v) === String(value)}">${t}</button>`).join('')}</div>`;
 
+// Redrawing a panel while a button is held down, or while someone is typing, would lose the click or the text.
+// `settle` runs a change once the pointer is up and the focus has moved; `typing` says when to wait.
+let down = false, queue = [];
+const flush = () => setTimeout(() => { if (down) return; const q = queue; queue = []; for (const f of q) f(); });
+if (typeof window !== 'undefined') { addEventListener('pointerdown', () => { down = true; }, true); for (const e of ['pointerup', 'pointercancel', 'dragend', 'blur']) addEventListener(e, () => { down = false; flush(); }, true); }
+export const settle = (fn) => { queue.push(fn); if (!down) flush(); };
+export function typing(...hosts) {
+  const a = document.activeElement; if (down) return true;
+  return !!a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(range|checkbox)$/.test(a.type) && a.value !== a.defaultValue && hosts.some((h) => h.contains(a));
+}
+
 /** Replace a panel's content without losing the scroll position or the focused box. */
 export function put(host, html) {
   const a = document.activeElement, sc = $('.scroll', host)?.scrollTop || 0;
   const mark = a && host.contains(a) ? ['data-bind', 'data-live', 'data-do', 'data-set', 'data-k'].map((k) => a.getAttribute(k) !== null ? `[${k}="${CSS.escape(a.getAttribute(k))}"]${a.dataset.v !== undefined ? `[data-v="${CSS.escape(a.dataset.v)}"]` : ''}${a.dataset.id !== undefined ? `[data-id="${CSS.escape(a.dataset.id)}"]` : ''}` : '').find(Boolean) : '';
   const open = [...host.querySelectorAll('details[open]')].map((d) => d.dataset.k);
+  const kept = [...host.querySelectorAll('input[id],textarea[id]')].filter((q) => q.value !== q.defaultValue).map((q) => [q.id, q.value, q.defaultValue]);
   host.innerHTML = html;
+  for (const [id, v, was] of kept) { const q = host.querySelector(`#${id}`); if (q && q.defaultValue === was) q.value = v; }
   for (const k of open) { const d = host.querySelector(`details[data-k="${k}"]`); if (d) d.open = true; }
   const s = $('.scroll', host); if (s) s.scrollTop = sc;
-  if (mark) $(mark, host)?.focus({ preventScroll: true });
+  if (mark) { const el = $(mark, host); el?.focus({ preventScroll: true }); if (el?.tagName === 'INPUT' && /^(number|text)$/.test(el.type)) el.select(); }
 }
 
 export const getPath = (o, path) => path.split('.').reduce((q, k) => q?.[k], o);
