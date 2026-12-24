@@ -2,7 +2,7 @@
 
 import { BAY, Ground, routeFor } from './routes.js';
 import { activeModules, feet } from './blocks.js';
-import { CRANES, getModel, makeCrane } from './catalogue.js';
+import { CRANES, CUSTOM, TYPE_LABEL, getModel, makeCrane } from './catalogue.js';
 import { depth, dist, outsideDepth, polysOverlap, rect, selfCrosses, turn } from './geom.js';
 import { FYP_MODULES } from './fyp.js';
 
@@ -91,6 +91,27 @@ export function makeProject(preset = 'slab') {
   return { version: 1, name: p.name, preset, ...d, custom: null, ops: { ...DEFAULT_OPS, ...(d.ops || {}) } };
 }
 
+/** Allowed range for every number in the Conditions step, so a hand-edited file cannot break the schedule. */
+const RANGE = { workStart: [0, 16], workEnd: [8, 24], lunch: [0, 2], daysPerWeek: [1, 7], hookMin: [1, 60], alignMin: [1, 240], connectMin: [0, 600], jointMin: [0, 240], crews: [1, 12], floorHold: [0, 240],
+  trucks: [1, 20], travelMin: [1, 600], loadMin: [0, 240], weatherSeed: [1, 999], rainFactor: [0, 2], windLimit: [4, 25], speedFactor: [0.2, 1], alpha: [0, 1], beta: [0, 1], clearance: [1, 15], rigging: [0, 15] };
+const WHOLE = ['daysPerWeek', 'crews', 'trucks', 'weatherSeed'];
+function cleanOps(raw) {
+  const o = { ...DEFAULT_OPS };
+  for (const [k, [a, b]] of Object.entries(RANGE)) if (Number.isFinite(raw?.[k])) { const v = Math.min(b, Math.max(a, raw[k])); o[k] = WHOLE.includes(k) ? Math.round(v) : v; }
+  for (const k of ['weather', 'rainStopsCrews']) if (typeof raw?.[k] === 'boolean') o[k] = raw[k];
+  if (['sweep', 'far', 'core'].includes(raw?.order)) o.order = raw.order;
+  if (/^20\d\d-\d\d-\d\d$/.test(raw?.startDate) && Number.isFinite(Date.parse(raw.startDate))) o.startDate = raw.startDate;
+  if (o.workEnd < o.workStart + 2) o.workEnd = Math.min(24, o.workStart + 2);
+  return o;
+}
+function cleanCustom(c) {
+  if (!c || typeof c !== 'object') return null;
+  const n = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d), j = c.jibs?.[0] || {};
+  const maxLoad = n(c.maxLoad, 1, 300, 32), len = n(j.len, 15, 100, 50);
+  return { ...CUSTOM, model: String(c.model || CUSTOM.model).slice(0, 28), type: TYPE_LABEL[c.type] ? c.type : 'hammerhead', luffSeconds: 125, maxLoad, slewRpm: n(c.slewRpm, 0.1, 2, 0.6),
+    hoist: [[maxLoad, n(c.hoist?.[0]?.[1], 2, 200, 20)]], trolley: [[maxLoad, n(c.trolley?.[0]?.[1], 2, 200, 40)]], jibs: [{ len, full: n(j.full, 3, len, Math.min(22, len)), tip: n(j.tip, 0.5, maxLoad, Math.min(12, maxLoad)) }] };
+}
+
 /** Read a saved project, refusing anything that is not one. */
 export function parseProject(text) {
   let p;
@@ -107,7 +128,20 @@ export function parseProject(text) {
     && list(p.cranes, LIMITS.cranes, xy) && list(p.bays, LIMITS.bays, xy);
   if (!ok) throw new Error('This file is missing some of the site. It may be damaged or from another app.');
   for (const c of p.cranes) if (c.model !== 'custom' && !CRANES.some((m) => m.id === c.model)) c.model = 'mct1005';
-  return { ...p, name: String(p.name || 'My site').slice(0, 60), custom: p.custom || null, ops: { ...DEFAULT_OPS, ...(p.ops || {}) } };
+  const num = (v, a, b, d) => (Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d), label = (v, d) => String(v || d).slice(0, 40), id = (v, k) => (typeof v === 'string' && /^[\w-]{1,40}$/.test(v) ? v : uid(k));
+  const B = p.site.boundary.length;
+  return {
+    version: 1, name: String(p.name || 'My site').slice(0, 60), preset: PRESETS[p.preset] ? p.preset : null,
+    site: { boundary: p.site.boundary, gates: p.site.gates.map((g) => ({ id: id(g.id, 'g'), edge: Math.min(B - 1, Math.max(0, g.edge)), t: num(g.t, 0, 1, 0.5), kind: ['in', 'out', 'both'].includes(g.kind) ? g.kind : 'both' })) },
+    zones: p.zones.map((z) => ({ id: id(z.id, 'z'), kind: z.kind, name: label(z.name, ZONES[z.kind].label), poly: z.poly, height: num(z.height, 0, 300, ZONES[z.kind].height) })),
+    blocks: p.blocks.map((b) => ({ id: id(b.id, 'b'), name: label(b.name, 'Block'), floors: Math.round(b.floors), floorH: num(b.floorH, 2.4, 5, 3.15), density: num(b.density, 0.2, 2, 1),
+      removed: Array.isArray(b.removed) ? b.removed.filter((k) => typeof k === 'string').slice(0, 2000) : [],
+      ...(b.poly ? { poly: b.poly, modW: num(b.modW, 2, 3.4, 3), modL: num(b.modL, 4, 12, 8.5), direction: b.direction === 'along' ? 'along' : 'across' }
+        : { custom: b.custom.map((m) => ({ x: m.x, y: m.y, len: num(m.len, 1, 15, 8), wid: num(m.wid, 1, 6, 3), ang: num(m.ang, -10, 10, 0), ...(Number.isFinite(m.weight) ? { weight: num(m.weight, 0.5, 100, 20) } : {}) })) }) })),
+    cranes: p.cranes.map((c) => ({ id: id(c.id, 'c'), model: c.model, jib: num(c.jib, 10, 100, 45), x: c.x, y: c.y, locked: !!c.locked })),
+    bays: p.bays.map((b) => ({ id: id(b.id, 'p'), x: b.x, y: b.y, angle: num(b.angle, -20, 20, 0), locked: !!b.locked })),
+    custom: cleanCustom(p.custom), ops: cleanOps(p.ops),
+  };
 }
 
 /** Heaviest thing the crane must lift: module plus lifting frame. */

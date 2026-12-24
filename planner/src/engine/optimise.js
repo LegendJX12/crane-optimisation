@@ -37,7 +37,7 @@ function prepare(project) {
   const mods = blocks.flatMap((b, bi) => b.mods.map((m) => ({ D: [m.x, m.y], load: m.weight + ops.rigging, bi, len: m.len, Z: (b.floors / 2) * b.H, H: b.H, floors: b.floors })));
   const radius = cranes.map((c) => { const memo = new Map(); return (w) => { const k = Math.round(w * 10); if (!memo.has(k)) memo.set(k, workRadius(c, k / 10 + 0.05)); return memo.get(k); }; });
   return { project, ops, site, blocks, cranes, heavy, hard, ground, fin: ins.length ? merge(ins) : null, fout: outs.length ? merge(outs) : null,
-    angles: angles.slice(0, 8), mods, radius, over: project.zones.filter((z) => z.kind !== 'nobuild'),
+    angles: angles.slice(0, 8), mods, radius, never: project.zones.filter((z) => z.kind === 'nofly'),
     bays: project.bays.map((b) => ({ fixed: b.locked ? [b.x, b.y, b.angle] : null })), box: bbox(site.boundary),
     speed: cranes.map((c) => speeds(c, heavy, ops.speedFactor)) };
 }
@@ -72,7 +72,10 @@ function score(q, x) {
   });
   const load = cranes.map(() => 0), perBlock = q.blocks.map(() => cranes.map(() => 0));
   const list = [];
-  const bayObj = P.map((b) => ({ P: b.P })), check3d = q.over.length || q.blocks.length > 1;
+  const bayObj = P.map((b) => ({ P: b.P }));
+  // Checking paths over no-lifting areas is slow, so only do it for layouts that keep the other rules,
+  // and only for areas this crane can reach at all.
+  const zones = C.map((c, k) => (bad > 0 ? [] : q.never.filter((z) => depth(c, z.poly) > -(cranes[k].reach + 4))));
   for (const m of mods) {
     let miss = Infinity, any = false;
     const cost = cranes.map((c, k) => {
@@ -84,7 +87,7 @@ function score(q, x) {
         const rp = dist(b.P, C[k]);
         if (rp > q.radius[k](m.load) || rp < c.minRadius) continue;
         let out;
-        if (check3d) { const w = way({ ...c, C: C[k] }, b, m.D, m.load, q.over, q.over.length ? [] : [], m.bi, m.len / 2); if (!w) continue; out = w.out; }
+        if (zones[k].length) { const w = way({ capacity: c.capacity, C: C[k] }, b, m.D, m.load, zones[k], [], m.bi, m.len / 2); if (!w) continue; out = w.out; }
         const s = q.speed[k];
         const y = cycle(s, { alpha: ops.alpha, beta: ops.beta, clearance: ops.clearance }, C[k], b.P, m.D, b.P, m.Z, m.H, out, out === undefined ? undefined : -out);
         best = Math.min(best, y.deliver + y.ret);

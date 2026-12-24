@@ -208,3 +208,17 @@ test('the optimiser keeps locked cranes where they are and is at least as good a
   const s = await optimise(q, { effort: 0.3 });
   assert.equal(s.project.cranes[0].x, q.cranes[0].x);
 });
+
+test('saving and opening a site gives the same site back', () => {
+  for (const k of Object.keys(PRESETS)) { const p = makeProject(k); assert.deepEqual(parseProject(JSON.stringify(p)), JSON.parse(JSON.stringify(p))); }
+});
+
+test('a hand-edited file is pulled back into safe ranges', () => {
+  const p = makeProject('slab');
+  Object.assign(p.ops, { crews: 1e9, alignMin: -5, startDate: '"><script>', order: 'x', trucks: 'many' });
+  p.blocks[0].id = '"><img onerror=1>'; p.custom = { model: 'A'.repeat(99), maxLoad: 'big', type: 'rocket' }; p.cranes[0].model = 'nope'; p.site.gates[0].edge = 77;
+  const q = parseProject(JSON.stringify(p));
+  assert.equal(q.ops.crews, 12); assert.equal(q.ops.alignMin, 1); assert.equal(q.ops.startDate, '2027-01-04'); assert.equal(q.ops.order, 'sweep'); assert.equal(q.ops.trucks, 4);
+  assert.match(q.blocks[0].id, /^[\w-]+$/); assert.equal(q.custom.maxLoad, 32); assert.equal(q.custom.type, 'hammerhead'); assert.equal(q.cranes[0].model, 'mct1005'); assert.equal(q.site.gates[0].edge, 3);
+  assert.ok(simulate(compile(q)).lifts.length > 0);
+});

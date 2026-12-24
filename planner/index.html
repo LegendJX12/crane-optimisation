@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crane Site Planner</title>
+<meta name="claude:search" content="A planning game for PPVC building sites. Draw the site boundary, mark areas to avoid, set the building and its floors, and choose real tower cranes from a garage of models. The app finds the best crane and pickup bay positions, then plays the whole job in a 3D city with trucks, lifts, workers and weather.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>/*css*/</style>
+</head>
+<body>
+<div id="app">
+  <div id="scene" aria-label="3D view of the site"></div>
+  <canvas id="over" aria-hidden="true"></canvas>
+  <header id="top"></header>
+  <main id="panel" tabindex="-1"></main>
+  <div id="views" role="group" aria-label="Camera"></div>
+  <div id="hint" role="status"></div>
+  <div id="play"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="garage" aria-label="Choose a crane"></dialog>
+  <dialog id="start" aria-label="Start a site"></dialog>
+</div>
+<noscript>This planner needs JavaScript. Turn it on in your browser settings and reload the page.</noscript>
+<script>/*js*/</script>
+</body>
+</html>
