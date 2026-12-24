@@ -1,4 +1,17 @@
-# FYP Enhanced (v2): crane position, pickup bays, sequence and two cranes
+# Tower crane and pickup-point optimisation for precast (PPVC) construction
+
+This repository has two parts:
+
+| Part | What it is | Start here |
+|---|---|---|
+| **Crane Site Planner** | An app to draw a site, choose real tower cranes and watch the building go up in 3D | [planner/README.md](planner/README.md) |
+| **Python study (FYP v2)** | The optimisation code and experiments behind it | The rest of this page |
+
+![Crane Site Planner](docs/images/site-planner-build.jpg)
+
+---
+
+## FYP Enhanced (v2): crane position, pickup bays, sequence and two cranes
 
 This is the upgraded version of the FYP code *"Optimisation of tower crane position and pick-up locations for precast construction"*.
 It reproduces the original results exactly. It then adds the features that the FYP Plan and the CA1 description promised but the final version did not include.
